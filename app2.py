@@ -7,7 +7,6 @@ Original file is located at
     https://colab.research.google.com/drive/1knUnpg5_0K2c_utjYrHSAeyilRxOL08k
 """
 
-pip install streamlit geopandas plotly --quiet
 
 import streamlit as st
 import geopandas as gpd
