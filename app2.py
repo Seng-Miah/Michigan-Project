@@ -117,14 +117,13 @@ def create_map(df):
         ))
 
     fig.update_layout(
-        mapbox=dict(
-            style="carto-positron",
-            zoom=5,
-            center=dict(lat=44.5, lon=-85.5)
-        ),
-        margin=dict(l=0, r=0, t=40, b=0),
-        legend_title="Major"
-    )
+    mapbox=dict(
+        style="carto-positron",
+        zoom=6.8,                         # 👈 tighter zoom
+        center=dict(lat=44.5, lon=-85.5)  # 👈 Michigan center
+    ),
+    margin=dict(l=0, r=0, t=40, b=0)
+)
 
     return fig
 
