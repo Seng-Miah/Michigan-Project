@@ -8,97 +8,146 @@ Original file is located at
 """
 
 
+import streamlit as st
 import geopandas as gpd
-import matplotlib.pyplot as plt
+import pandas as pd
 import numpy as np
 import random
+import plotly.graph_objects as go
 from shapely.geometry import Point
 
 # =====================================================
-# LOAD COUNTIES (same as your code)
+# PAGE CONFIG
 # =====================================================
-counties = gpd.read_file(
-    "https://www2.census.gov/geo/tiger/GENZ2020/shp/cb_2020_us_county_20m.zip"
+st.set_page_config(layout="wide")
+
+# =====================================================
+# SIDEBAR (TABLE OF CONTENTS)
+# =====================================================
+st.markdown(
+    """
+    <style>
+    section[data-testid="stSidebar"] {
+        background-color: #1f4ed8;
+    }
+    .sidebar-title {
+        color: white;
+        font-size: 22px;
+        font-weight: bold;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True
 )
 
-mi_counties = counties[counties['STATEFP'] == '26'].copy()
-mi_counties = mi_counties.to_crs(epsg=4326)
+st.sidebar.markdown('<div class="sidebar-title">Table of Contents</div>', unsafe_allow_html=True)
+
+page = st.sidebar.radio(
+    "",
+    ["Population by County", "Population by City"]
+)
 
 # =====================================================
-# FUNCTION: RANDOM POINT INSIDE COUNTY
+# LOAD MICHIGAN COUNTIES
 # =====================================================
-def random_point_in_polygon(polygon):
-    minx, miny, maxx, maxy = polygon.bounds
-    
+@st.cache_data
+def load_data():
+    counties = gpd.read_file(
+        "https://www2.census.gov/geo/tiger/GENZ2020/shp/cb_2020_us_county_20m.zip"
+    )
+    mi = counties[counties['STATEFP'] == '26'].copy()
+    mi = mi.to_crs(epsg=4326)
+    return mi
+
+mi_counties = load_data()
+
+# =====================================================
+# GENERATE SIMULATED CITY DATA
+# =====================================================
+def random_point(poly):
+    minx, miny, maxx, maxy = poly.bounds
     while True:
-        point = Point(
+        p = Point(
             random.uniform(minx, maxx),
             random.uniform(miny, maxy)
         )
-        if polygon.contains(point):
-            return point
+        if poly.contains(p):
+            return p
 
-# =====================================================
-# SIMULATE 2 CITIES PER COUNTY
-# =====================================================
 majors = ["Business", "Engineering", "CS", "Biology"]
 
 points = []
-
 for _, row in mi_counties.iterrows():
     for i in range(2):
-        pt = random_point_in_polygon(row.geometry)
-        
+        pt = random_point(row.geometry)
         points.append({
             "county": row['NAME'],
-            "lon": pt.x,
             "lat": pt.y,
+            "lon": pt.x,
             "graduates": random.randint(50, 500),
             "major": random.choice(majors)
         })
 
-# Convert to DataFrame
-import pandas as pd
 points_df = pd.DataFrame(points)
 
 # =====================================================
-# PLOT (same structure as yours)
+# MAP FUNCTION (CLUSTERED)
 # =====================================================
-fig, ax = plt.subplots(figsize=(10, 10))
+def create_map(df):
+    fig = go.Figure()
 
-# Base map (UNCHANGED)
-mi_counties.plot(ax=ax, color='white', edgecolor='black')
+    for major in df['major'].unique():
+        sub = df[df['major'] == major]
+
+        sizes = np.sqrt(sub['graduates']) * 4
+
+        fig.add_trace(go.Scattermapbox(
+            lat=sub['lat'],
+            lon=sub['lon'],
+            mode='markers',
+            name=major,
+            text=sub['county'],
+            marker=dict(
+                size=sizes,
+                opacity=0.7
+            ),
+            hovertemplate="<b>%{text}</b><br>Graduates: %{customdata}",
+            customdata=sub['graduates'],
+            cluster=dict(enabled=True)   # 🎯 clustering
+        ))
+
+    fig.update_layout(
+        mapbox=dict(
+            style="carto-positron",
+            zoom=5,
+            center=dict(lat=44.5, lon=-85.5)
+        ),
+        margin=dict(l=0, r=0, t=40, b=0),
+        legend_title="Major"
+    )
+
+    return fig
 
 # =====================================================
-# ADD BUBBLES
+# PAGE 1 — COUNTY
 # =====================================================
-# Better size scaling
-sizes = np.sqrt(points_df['graduates']) * 8
+if page == "Population by County":
 
-# Color by major
-colors = points_df['major'].astype('category').cat.codes
+    st.title("Population by County")
 
-scatter = ax.scatter(
-    points_df['lon'],
-    points_df['lat'],
-    s=sizes,
-    c=colors,
-    cmap='tab10',
-    alpha=0.7,
-    edgecolor='black'
-)
+    county_df = points_df.groupby(['county', 'major'], as_index=False)['graduates'].sum()
+
+    st.plotly_chart(create_map(points_df), use_container_width=True)
+
+    st.dataframe(county_df)
 
 # =====================================================
-# LEGEND (for majors)
+# PAGE 2 — CITY
 # =====================================================
-handles, _ = scatter.legend_elements(prop="colors")
-labels = points_df['major'].astype('category').cat.categories
-ax.legend(handles, labels, title="Major", loc='lower left')
+if page == "Population by City":
 
-# =====================================================
-# FINAL TOUCHES (same style)
-# =====================================================
-ax.set_title("Michigan Counties with Simulated Cities")
-ax.axis('off')
+    st.title("Population by City")
 
-plt.show()
+    st.plotly_chart(create_map(points_df), use_container_width=True)
+
+    st.dataframe(points_df)
